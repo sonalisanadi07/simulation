@@ -58,5 +58,23 @@ The frontend runs on `http://localhost:5173` and proxies `/api` requests to the 
 ## Security
 
 - `ANTHROPIC_API_KEY` is stored only in `backend/.env`
+- `LIVEAVATAR_API_KEY` (or legacy `HEYGEN_API_KEY`) and `HEYGEN_AVATAR_ID` are also backend-only
 - All Anthropic API calls are proxied through the Express backend
 - Visual simulations render in a sandboxed iframe (`allow-scripts allow-same-origin`)
+
+## Human Avatar (HeyGen / LiveAvatar)
+
+For human interaction simulations, you can enable a live video avatar powered by [LiveAvatar](https://docs.liveavatar.com/docs/lite-mode/overview).
+
+Add to `backend/.env`:
+
+```env
+LIVEAVATAR_API_KEY=your_key_from_app.liveavatar.com/developers
+HEYGEN_AVATAR_ID=your_avatar_uuid
+```
+
+**Important:** The LiveAvatar key comes from [app.liveavatar.com/developers](https://app.liveavatar.com/developers). It is **not** the same as the HeyGen video API key at app.heygen.com/settings.
+
+When a prompt triggers **Human Interaction** mode and both values are set, the **Avatar on** toggle appears and turns on automatically. The avatar lip-syncs Claude's responses; browser TTS is used as a fallback if the avatar fails to load.
+
+Get your avatar ID from the [LiveAvatar public avatars API](https://docs.liveavatar.com) or your LiveAvatar dashboard.

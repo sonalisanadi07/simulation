@@ -8,6 +8,7 @@ import {
   sendMessage,
   generateFeedback,
 } from './services/interaction.js';
+import { createSessionToken, getHeyGenConfig } from './services/heygen.js';
 
 dotenv.config();
 
@@ -26,7 +27,12 @@ app.post('/api/detect-mode', (req, res) => {
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'Prompt is required' });
   }
-  res.json({ mode: detectMode(prompt) });
+  const mode = detectMode(prompt);
+  const heygen = getHeyGenConfig();
+  res.json({
+    mode,
+    avatarSuggested: mode === 'interaction' && heygen.enabled,
+  });
 });
 
 app.post('/api/visual', async (req, res) => {
@@ -82,6 +88,20 @@ app.post('/api/interaction/feedback', async (req, res) => {
   } catch (err) {
     console.error('Feedback error:', err.message);
     res.status(500).json({ error: err.message || 'Failed to generate feedback' });
+  }
+});
+
+app.get('/api/heygen/config', (_req, res) => {
+  res.json(getHeyGenConfig());
+});
+
+app.post('/api/heygen/token', async (_req, res) => {
+  try {
+    const token = await createSessionToken();
+    res.json({ token });
+  } catch (err) {
+    console.error('HeyGen token error:', err.message);
+    res.status(500).json({ error: err.message || 'Failed to create avatar session' });
   }
 });
 

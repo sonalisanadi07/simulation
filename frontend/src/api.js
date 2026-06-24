@@ -28,7 +28,7 @@ export { formatApiError };
 
 export async function detectMode(prompt) {
   const { data } = await api.post('/detect-mode', { prompt });
-  return data.mode;
+  return data;
 }
 
 export async function generateVisual(prompt) {
@@ -49,4 +49,14 @@ export async function sendInteractionMessage(sessionId, message) {
 export async function getInteractionFeedback(sessionId) {
   const { data } = await api.post('/interaction/feedback', { sessionId });
   return data.feedback;
+}
+
+export async function getHeyGenConfig() {
+  const { data } = await api.get('/heygen/config');
+  return data;
+}
+
+export async function getHeyGenToken() {
+  const { data } = await api.post('/heygen/token');
+  return data.token;
 }

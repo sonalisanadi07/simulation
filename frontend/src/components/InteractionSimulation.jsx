@@ -1,9 +1,15 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { sendInteractionMessage, getInteractionFeedback } from '../api';
 import { useSpeech } from '../hooks/useSpeech';
+import HumanAvatar from './HumanAvatar';
 import FeedbackReport from './FeedbackReport';
 
-export default function InteractionSimulation({ sessionId, initialGreeting, onReset }) {
+export default function InteractionSimulation({
+  sessionId,
+  initialGreeting,
+  avatarEnabled,
+  onReset,
+}) {
   const [messages, setMessages] = useState([
     { role: 'assistant', content: initialGreeting },
   ]);
@@ -11,9 +17,15 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [avatarStatus, setAvatarStatus] = useState('idle');
+  const [avatarError, setAvatarError] = useState(null);
+  const [avatarIsSpeaking, setAvatarIsSpeaking] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const avatarRef = useRef(null);
   const initialSpokenRef = useRef(false);
+
+  const useAvatarVoice = avatarEnabled && avatarStatus === 'ready';
 
   const {
     speechSupported,
@@ -29,6 +41,20 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
     clearLiveTranscript,
   } = useSpeech();
 
+  const speakCharacter = useCallback(
+    (text) => {
+      if (!text?.trim()) return;
+      if (useAvatarVoice) {
+        stopSpeaking();
+        avatarRef.current?.speak(text);
+      } else if (ttsEnabled) {
+        avatarRef.current?.stopSpeaking();
+        speak(text);
+      }
+    },
+    [useAvatarVoice, ttsEnabled, speak],
+  );
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
@@ -38,11 +64,30 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
   }, []);
 
   useEffect(() => {
+    if (avatarStatus === 'ready') setAvatarError(null);
+  }, [avatarStatus]);
+
+  useEffect(() => {
+    if (avatarEnabled) return;
     if (!initialSpokenRef.current && ttsEnabled) {
       initialSpokenRef.current = true;
       speak(initialGreeting);
     }
-  }, [initialGreeting, speak, ttsEnabled]);
+  }, [initialGreeting, speak, ttsEnabled, avatarEnabled]);
+
+  useEffect(() => {
+    if (!avatarEnabled || avatarStatus !== 'ready') return;
+    if (initialSpokenRef.current) return;
+    initialSpokenRef.current = true;
+    speakCharacter(initialGreeting);
+  }, [avatarEnabled, avatarStatus, initialGreeting, speakCharacter]);
+
+  useEffect(() => {
+    if (avatarEnabled && avatarStatus === 'error' && ttsEnabled && !initialSpokenRef.current) {
+      initialSpokenRef.current = true;
+      speak(initialGreeting);
+    }
+  }, [avatarEnabled, avatarStatus, ttsEnabled, initialGreeting, speak]);
 
   const handleSend = useCallback(
     async (textOverride) => {
@@ -50,6 +95,7 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
       if (!text || loading) return;
 
       stopSpeaking();
+      avatarRef.current?.stopSpeaking();
       stopListening();
       clearLiveTranscript();
       setInput('');
@@ -59,7 +105,7 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
       try {
         const response = await sendInteractionMessage(sessionId, text);
         setMessages((prev) => [...prev, { role: 'assistant', content: response }]);
-        speak(response);
+        speakCharacter(response);
       } catch (err) {
         setMessages((prev) => [
           ...prev,
@@ -73,7 +119,15 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
         inputRef.current?.focus();
       }
     },
-    [input, loading, sessionId, speak, stopListening, stopSpeaking, clearLiveTranscript],
+    [
+      input,
+      loading,
+      sessionId,
+      speakCharacter,
+      stopListening,
+      stopSpeaking,
+      clearLiveTranscript,
+    ],
   );
 
   const handleVoiceResult = useCallback((transcript) => {
@@ -99,6 +153,7 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
 
   const handleEndAndFeedback = async () => {
     stopSpeaking();
+    avatarRef.current?.stopSpeaking();
     stopListening();
     setFeedbackLoading(true);
     try {
@@ -124,6 +179,18 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
 
   return (
     <div className="interaction-simulation">
+      <HumanAvatar
+        ref={avatarRef}
+        enabled={avatarEnabled}
+        onStatusChange={setAvatarStatus}
+        onSpeakingChange={setAvatarIsSpeaking}
+        onError={setAvatarError}
+      />
+
+      {avatarError && avatarEnabled && (
+        <div className="avatar-error-banner">{avatarError}</div>
+      )}
+
       {speechSupported && (
         <div className="voice-controls">
           <button
@@ -140,34 +207,43 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
             {isListening ? 'Stop' : 'Speak'}
           </button>
 
-          <button
-            type="button"
-            className={`voice-btn tts-btn ${ttsEnabled ? 'active' : ''}`}
-            onClick={() => {
-              if (ttsEnabled) stopSpeaking();
-              setTtsEnabled((v) => !v);
-            }}
-            title={ttsEnabled ? 'Disable voice responses' : 'Enable voice responses'}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              {ttsEnabled ? (
-                <>
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </>
-              ) : (
-                <>
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                  <line x1="17" y1="9" x2="23" y2="15" />
-                </>
-              )}
-            </svg>
-            {ttsEnabled ? 'Voice on' : 'Voice off'}
-          </button>
+          {!useAvatarVoice && (
+            <button
+              type="button"
+              className={`voice-btn tts-btn ${ttsEnabled ? 'active' : ''}`}
+              onClick={() => {
+                if (ttsEnabled) stopSpeaking();
+                setTtsEnabled((v) => !v);
+              }}
+              title={ttsEnabled ? 'Disable voice responses' : 'Enable voice responses'}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                {ttsEnabled ? (
+                  <>
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </>
+                ) : (
+                  <>
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </>
+                )}
+              </svg>
+              {ttsEnabled ? 'Voice on' : 'Voice off'}
+            </button>
+          )}
 
-          {isSpeaking && <span className="voice-status speaking">Character speaking…</span>}
-          {isListening && <span className="voice-status listening">Recording — click Stop when done</span>}
+          {useAvatarVoice && avatarIsSpeaking && (
+            <span className="voice-status speaking">Avatar speaking…</span>
+          )}
+          {!useAvatarVoice && isSpeaking && (
+            <span className="voice-status speaking">Character speaking…</span>
+          )}
+          {isListening && (
+            <span className="voice-status listening">Recording — click Stop when done</span>
+          )}
         </div>
       )}
 
@@ -178,12 +254,24 @@ export default function InteractionSimulation({ sessionId, initialGreeting, onRe
               <div className="bubble-label">
                 {msg.role === 'user' ? 'You' : 'Character'}
               </div>
-              {msg.role === 'assistant' && speechSupported && ttsEnabled && (
+              {msg.role === 'assistant' && !useAvatarVoice && speechSupported && ttsEnabled && (
                 <button
                   type="button"
                   className="replay-speech-btn"
                   onClick={() => speak(msg.content)}
                   title="Replay voice"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  </svg>
+                </button>
+              )}
+              {msg.role === 'assistant' && useAvatarVoice && (
+                <button
+                  type="button"
+                  className="replay-speech-btn"
+                  onClick={() => avatarRef.current?.speak(msg.content)}
+                  title="Replay avatar"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />

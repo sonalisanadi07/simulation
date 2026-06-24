@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import PromptInput from './components/PromptInput';
 import ModeIndicator from './components/ModeIndicator';
+import AvatarToggle from './components/AvatarToggle';
 import VisualSimulation from './components/VisualSimulation';
 import InteractionSimulation from './components/InteractionSimulation';
-import { detectMode, generateVisual, startInteraction } from './api';
+import { detectMode, generateVisual, startInteraction, getHeyGenConfig } from './api';
 import './App.css';
 
 export default function App() {
@@ -14,6 +15,15 @@ export default function App() {
   const [visualHtml, setVisualHtml] = useState(null);
   const [interaction, setInteraction] = useState(null);
   const [activePrompt, setActivePrompt] = useState('');
+  const [avatarAvailable, setAvatarAvailable] = useState(false);
+  const [avatarEnabled, setAvatarEnabled] = useState(false);
+  const [avatarSuggested, setAvatarSuggested] = useState(false);
+
+  useEffect(() => {
+    getHeyGenConfig()
+      .then((config) => setAvatarAvailable(config.enabled))
+      .catch(() => setAvatarAvailable(false));
+  }, []);
 
   const reset = () => {
     setMode(null);
@@ -22,6 +32,8 @@ export default function App() {
     setActivePrompt('');
     setError(null);
     setPrompt('');
+    setAvatarEnabled(false);
+    setAvatarSuggested(false);
   };
 
   const handleSubmit = async () => {
@@ -34,9 +46,16 @@ export default function App() {
     setInteraction(null);
 
     try {
-      const detectedMode = await detectMode(trimmed);
+      const { mode: detectedMode, avatarSuggested: suggested } = await detectMode(trimmed);
       setMode(detectedMode);
       setActivePrompt(trimmed);
+      setAvatarSuggested(Boolean(suggested));
+
+      if (detectedMode === 'interaction' && suggested) {
+        setAvatarEnabled(true);
+      } else {
+        setAvatarEnabled(false);
+      }
 
       if (detectedMode === 'visual') {
         const html = await generateVisual(trimmed);
@@ -54,6 +73,7 @@ export default function App() {
   };
 
   const isActive = mode !== null;
+  const showAvatarToggle = avatarAvailable && mode === 'interaction';
 
   return (
     <div className="app">
@@ -74,6 +94,16 @@ export default function App() {
 
         {isActive && <ModeIndicator mode={mode} />}
 
+        {showAvatarToggle && (
+          <AvatarToggle
+            enabled={avatarEnabled}
+            onChange={setAvatarEnabled}
+            available={avatarAvailable}
+            suggested={avatarSuggested}
+            disabled={loading}
+          />
+        )}
+
         {mode === 'visual' && visualHtml && (
           <VisualSimulation html={visualHtml} />
         )}
@@ -82,6 +112,7 @@ export default function App() {
           <InteractionSimulation
             sessionId={interaction.sessionId}
             initialGreeting={interaction.greeting}
+            avatarEnabled={avatarEnabled && avatarAvailable}
             onReset={reset}
           />
         )}
@@ -99,7 +130,9 @@ export default function App() {
             <div className="loading-spinner" />
             <p>
               {mode === 'interaction'
-                ? 'Setting up your character…'
+                ? avatarEnabled
+                  ? 'Setting up your character and avatar…'
+                  : 'Setting up your character…'
                 : mode === 'visual'
                   ? 'Building your simulation…'
                   : 'Analyzing your prompt…'}
