@@ -1,4 +1,10 @@
-export default function PromptInput({ value, onChange, onSubmit, loading, disabled }) {
+export default function PromptInput({ value, onChange, onSubmit, loading, disabled, mode = 'physics' }) {
+  const placeholders = {
+    physics: 'Describe a physics simulation… e.g. "pendulum with adjustable gravity"',
+    visual: 'Describe a visual experience… e.g. "aurora borealis that reacts to mouse movement"',
+    human: 'Describe a human scenario… e.g. "salary negotiation with a tough manager"',
+  };
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -11,7 +17,7 @@ export default function PromptInput({ value, onChange, onSubmit, loading, disabl
       <div className="prompt-bar">
         <textarea
           className="prompt-input"
-          placeholder="Describe what you want to simulate… e.g. &quot;gravity simulation with bouncing balls&quot; or &quot;negotiate a salary raise with a tough manager&quot;"
+          placeholder={placeholders[mode] || placeholders.physics}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}

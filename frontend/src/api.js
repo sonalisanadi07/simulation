@@ -10,6 +10,9 @@ function formatApiError(err) {
   if (err.code === 'ECONNABORTED') {
     return 'Request timed out — the simulation is taking longer than expected. Please try again.';
   }
+  if (err.response?.status === 404) {
+    return err.response?.data?.error || 'Session expired. Please start a new simulation.';
+  }
   if (err.response?.status === 502) {
     return 'Backend unavailable. Make sure the backend is running on port 3001 (cd backend && npm run dev).';
   }
@@ -31,8 +34,8 @@ export async function detectMode(prompt) {
   return data;
 }
 
-export async function generateVisual(prompt) {
-  const { data } = await api.post('/visual', { prompt });
+export async function generateVisual(prompt, variant = 'visual') {
+  const { data } = await api.post('/visual', { prompt, variant });
   return data.html;
 }
 

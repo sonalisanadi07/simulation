@@ -1,7 +1,29 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
 import { callClaude } from '../services/anthropic.js';
 
-const sessions = new Map();
+const SESSIONS_FILE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '.sessions.json',
+);
+
+function loadSessions() {
+  try {
+    const raw = fs.readFileSync(SESSIONS_FILE, 'utf8');
+    return new Map(Object.entries(JSON.parse(raw)));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveSessions(sessions) {
+  fs.writeFileSync(SESSIONS_FILE, JSON.stringify(Object.fromEntries(sessions), null, 2));
+}
+
+const sessions = loadSessions();
 
 export function getSession(sessionId) {
   return sessions.get(sessionId);
@@ -45,6 +67,7 @@ Return ONLY the system prompt text, no preamble or explanation.`,
     messages: [{ role: 'assistant', content: greeting }],
     createdAt: Date.now(),
   });
+  saveSessions(sessions);
 
   return { sessionId, greeting };
 }
@@ -64,6 +87,7 @@ export async function sendMessage(sessionId, userMessage) {
   });
 
   session.messages.push({ role: 'assistant', content: response });
+  saveSessions(sessions);
   return response;
 }
 
@@ -123,5 +147,6 @@ Return ONLY valid JSON, no markdown fences.`,
   }
 
   sessions.delete(sessionId);
+  saveSessions(sessions);
   return parsed;
 }

@@ -53,6 +53,7 @@ const HumanAvatar = forwardRef(function HumanAvatar(
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
   const pendingSpeechRef = useRef([]);
+  const speakCompleteRef = useRef(null);
   const connectedRef = useRef(false);
   const streamReadyRef = useRef(false);
   const [status, setStatus] = useState('idle');
@@ -85,29 +86,36 @@ const HumanAvatar = forwardRef(function HumanAvatar(
     if (!session || !connectedRef.current || !streamReadyRef.current) return;
 
     while (pendingSpeechRef.current.length > 0) {
-      const text = pendingSpeechRef.current.shift();
+      const item = pendingSpeechRef.current.shift();
       try {
-        speakWhenReady(session, text);
+        speakWhenReady(session, item.text);
+        speakCompleteRef.current = item.onComplete ?? null;
       } catch {
-        pendingSpeechRef.current.unshift(text);
+        pendingSpeechRef.current.unshift(item);
         break;
       }
     }
   }, []);
 
   const speak = useCallback(
-    (text) => {
-      if (!text?.trim()) return;
+    (text, onComplete) => {
+      if (!text?.trim()) {
+        onComplete?.();
+        return;
+      }
 
+      const item = { text, onComplete };
       const session = sessionRef.current;
       if (connectedRef.current && streamReadyRef.current && session) {
         try {
           speakWhenReady(session, text);
+          speakCompleteRef.current = onComplete ?? null;
         } catch (err) {
           onError?.(err.message || 'Avatar failed to speak');
+          onComplete?.();
         }
       } else {
-        pendingSpeechRef.current.push(text);
+        pendingSpeechRef.current.push(item);
       }
     },
     [onError],
@@ -115,6 +123,7 @@ const HumanAvatar = forwardRef(function HumanAvatar(
 
   const stopSpeaking = useCallback(() => {
     pendingSpeechRef.current = [];
+    speakCompleteRef.current = null;
     const session = sessionRef.current;
     if (session?.state === SessionState.CONNECTED) {
       try {
@@ -170,7 +179,12 @@ const HumanAvatar = forwardRef(function HumanAvatar(
           if (!cancelled) setAvatarSpeaking(true);
         });
         session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => {
-          if (!cancelled) setAvatarSpeaking(false);
+          if (!cancelled) {
+            setAvatarSpeaking(false);
+            const onComplete = speakCompleteRef.current;
+            speakCompleteRef.current = null;
+            onComplete?.();
+          }
         });
 
         session.on(SessionEvent.SESSION_STREAM_READY, () => {

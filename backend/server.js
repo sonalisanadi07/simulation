@@ -37,11 +37,12 @@ app.post('/api/detect-mode', (req, res) => {
 
 app.post('/api/visual', async (req, res) => {
   try {
-    const { prompt } = req.body;
+    const { prompt, variant } = req.body;
     if (!prompt) {
       return res.status(400).json({ error: 'Prompt is required' });
     }
-    const html = await generateVisualSimulation(prompt);
+    const safeVariant = variant === 'physics' ? 'physics' : 'visual';
+    const html = await generateVisualSimulation(prompt, safeVariant);
     res.json({ html });
   } catch (err) {
     console.error('Visual simulation error:', err.message);
@@ -73,6 +74,11 @@ app.post('/api/interaction/message', async (req, res) => {
     res.json({ response });
   } catch (err) {
     console.error('Interaction message error:', err.message);
+    if (err.message === 'Session not found') {
+      return res.status(404).json({
+        error: 'Session expired — the server restarted. Please start a new simulation.',
+      });
+    }
     res.status(500).json({ error: err.message || 'Failed to send message' });
   }
 });
